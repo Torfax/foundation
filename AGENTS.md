@@ -2,7 +2,7 @@
 
 Antes de trabajar en este repo, leer
 [`torfax-platform/docs/ecosistema.md`](../torfax-platform/docs/ecosistema.md), el
-[`README.md`](README.md) y [`torfax-dev/AGENTS.md`](../torfax-dev/AGENTS.md).
+[`README.md`](README.md) y [`deployer/lite/AGENTS.md`](../deployer/lite/AGENTS.md).
 
 Foundation no contiene dominio Torfax. Su núcleo (`src/`, salvo `src/nest/`) no depende de Nest
 ni de ningún framework; `src/nest/` (`@torfax/foundation/nest`) lo conecta a Nest, depende del
