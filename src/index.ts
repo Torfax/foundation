@@ -23,6 +23,7 @@ export * from "./http/normalizeError";
 export * from "./http/browserErrorPage";
 export * from "./http/proxy";
 export * from "./http/requestIds";
+export * from "./http/staticWeb";
 
 // Files
 export * from "./files";

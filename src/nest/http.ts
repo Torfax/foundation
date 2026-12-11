@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
 import {
   Catch,
   Logger,
@@ -17,6 +17,17 @@ import { browserErrorPage } from '../http/browserErrorPage';
 import { errorEnvelope, successEnvelope, type ApiEnvelope } from '../http/envelope';
 import { normalizeError } from '../http/normalizeError';
 import { isApiPath, parseTrustProxy } from '../http/proxy';
+import {
+  TEXT_DOCUMENT_TYPES,
+  fillPlaceholders,
+  pagePath,
+  prerenderedPages,
+  publicOrigin,
+  robotsTxt,
+  sitemapXml,
+  spaShellFile,
+  textDocuments,
+} from '../http/staticWeb';
 
 /*
     Three rules hold this file together, because a service links Foundation with `file:` and
@@ -151,25 +162,86 @@ export class HttpExceptionFilter implements ExceptionFilter {
   }
 }
 
+export interface StaticWebOptions {
+  /** What is API on this origin: never a page, and kept out of crawling. */
+  apiPrefixes?: readonly string[];
+  /**
+   * Where this web is public. With it, the origin also answers `/robots.txt` and `/sitemap.xml` —unless the
+   * build ships its own—, which name pages by their absolute address. Unset: neither is served.
+   */
+  publicUrl?: string;
+  /** Of `apiPrefixes`, what a crawler may still read: documents a standard publishes there for anyone. */
+  crawlable?: readonly string[];
+  /**
+   * Tokens the build leaves in its pages and text documents, and what this origin writes in their place when it
+   * serves them —its own address, which a build that serves any deployment cannot know—.
+   */
+  placeholders?: Readonly<Record<string, string>>;
+}
+
 /**
  * Serves a web interface's static build from the same origin as the API: one address for the
- * person and for the agent. What Vite emits under `/assets/` is content-hashed and cached
- * forever; `index.html` and the rest revalidate every time, or a new release would hide
- * behind the browser's cache. Returns the `index.html` the error filter falls back to.
+ * person and for the agent.
+ *
+ * - A page the build wrote as HTML (`<dir>/index.html`) is served at its address, with or without
+ *   the trailing slash and without a redirect: `/docs` is `docs/index.html`. So is a text document
+ *   (`.md`, `.txt`) at its own address. Both go with their `placeholders` filled.
+ * - What Vite emits under `/assets/` is content-hashed and cached forever; pages and the rest
+ *   revalidate every time, or a new release would hide behind the browser's cache.
+ * - With `publicUrl`, `/robots.txt` and `/sitemap.xml` are derived from those same pages.
+ *
+ * Returns the single-page app's shell, the file the error filter falls back to for every other
+ * address the browser's router knows: the build's fallback when it prerendered pages, its
+ * `index.html` when not.
  */
-export function configureStaticWeb(app: NestExpressApplication, webDist: string): string {
-  const index = join(webDist, 'index.html');
+export function configureStaticWeb(app: NestExpressApplication, webDist: string, options: StaticWebOptions = {}): string {
+  const root = resolve(webDist);
+  const index = join(root, 'index.html');
   if (!existsSync(index)) {
     throw new Error(`WEB_DIST=${webDist} has no index.html: build the web interface first.`);
   }
-  app.useStaticAssets(webDist, {
-    index: 'index.html',
+  const pages = prerenderedPages(root);
+  const apiPrefixes = options.apiPrefixes ?? [];
+
+  /* Pages and text documents are few and small: read once, filled, and answered from memory (Express adds the ETag). */
+  const served = new Map<string, { type: string; body: Buffer }>();
+  for (const [path, file] of pages) {
+    served.set(path, { type: 'text/html; charset=utf-8', body: fillPlaceholders(readFileSync(file), options.placeholders) });
+  }
+  for (const [path, file] of textDocuments(root)) {
+    const type = TEXT_DOCUMENT_TYPES[extname(file).toLowerCase()] ?? 'text/plain; charset=utf-8';
+    served.set(path, { type, body: fillPlaceholders(readFileSync(file), options.placeholders) });
+  }
+
+  const origin = publicOrigin(options.publicUrl);
+  if (origin) {
+    const crawlable = new Set(options.crawlable ?? []);
+    if (!served.has('/robots.txt')) {
+      const robots = robotsTxt(origin, apiPrefixes.filter((prefix) => !crawlable.has(prefix)));
+      served.set('/robots.txt', { type: 'text/plain; charset=utf-8', body: Buffer.from(robots, 'utf8') });
+    }
+    if (!existsSync(join(root, 'sitemap.xml'))) {
+      served.set('/sitemap.xml', { type: 'application/xml; charset=utf-8', body: Buffer.from(sitemapXml(origin, pages.keys()), 'utf8') });
+    }
+  }
+
+  app.use((req: Request, res: Response, next: () => void) => {
+    const readable = (req.method === 'GET' || req.method === 'HEAD') && !isApiPath(req.path, apiPrefixes);
+    const document = readable ? (served.get(req.path) ?? served.get(pagePath(req.path))) : undefined;
+    if (!document) return next();
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type(document.type).send(document.body);
+  });
+
+  app.useStaticAssets(root, {
+    index: false,
+    redirect: false,
     setHeaders: (res: Response, filePath: string) => {
       const immutable = /[\\/]assets[\\/]/.test(filePath);
       res.setHeader('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
     },
   });
-  return index;
+  return spaShellFile(root);
 }
 
 /** CORS for a fixed list of browser origins (`browserOrigins`). Bearer tokens only: no cookie crosses. */
@@ -195,6 +267,10 @@ export interface HttpSetupOptions {
   cors?: ReadonlySet<string> | Middleware;
   /** The web interface's static build, when this origin serves one. */
   webDist?: string;
+  /** Where that web is public, what of the API crawlers may read, and what the origin fills in (`configureStaticWeb`). */
+  webPublicUrl?: string;
+  crawlable?: readonly string[];
+  webPlaceholders?: Readonly<Record<string, string>>;
   /** Global pipes. The service builds them: validation belongs to the service's own copy of its validator. */
   pipes?: Parameters<NestExpressApplication['useGlobalPipes']>;
   response?: ResponseInterceptorOptions;
@@ -212,7 +288,14 @@ export function applyHttpSetup(app: NestExpressApplication, options: HttpSetupOp
   if (typeof options.cors === 'function') app.use(options.cors);
   else if (options.cors && options.cors.size > 0) app.enableCors(corsOptions(options.cors));
 
-  const webIndexFile = options.webDist ? configureStaticWeb(app, options.webDist) : undefined;
+  const webIndexFile = options.webDist
+    ? configureStaticWeb(app, options.webDist, {
+        apiPrefixes: options.errors?.apiPrefixes,
+        publicUrl: options.webPublicUrl,
+        crawlable: options.crawlable,
+        placeholders: options.webPlaceholders,
+      })
+    : undefined;
 
   if (options.pipes?.length) app.useGlobalPipes(...options.pipes);
   app.useGlobalInterceptors(new ResponseInterceptor(options.response));
