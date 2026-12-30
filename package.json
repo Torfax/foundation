@@ -1,8 +1,12 @@
 {
   "name": "@torfax/foundation",
-  "version": "0.0.1",
+  "version": "0.0.3",
   "description": "Framework-agnostic technical foundation for TypeScript and Node.js applications, with an optional NestJS wiring under @torfax/foundation/nest.",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Torfax/foundation.git"
+  },
   "license": "MIT",
   "type": "commonjs",
   "main": "./dist/index.js",
@@ -39,6 +43,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "node -e \"for (const d of ['dist','build']) require('fs').rmSync(d,{recursive:true,force:true})\"",
+    "prepack": "npm run clean && npm run build",
     "test": "tsc -p tsconfig.test.json && node --test \"build/test/**/*.test.js\""
   },
   "peerDependencies": {

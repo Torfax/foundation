@@ -27,6 +27,9 @@ export * from "./http/staticWeb";
 
 // Files
 export * from "./files";
+export * from "./files/FileAccessService";
+export * from "./files/MulterFileUploadService";
+export * from "./files/types/ProcessedFile";
 export * from "./files/resolveStoreFileAccessUrl";
 
 // Persistence / data access (Criteria pattern + TypeORM adapter)

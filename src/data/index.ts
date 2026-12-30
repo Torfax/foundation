@@ -27,6 +27,7 @@ export * from "./reader/ReadDataSourcePort";
 export * from "./reader/criteria/CriteriaFilterOperator";
 export * from "./reader/criteria/CriteriaFilterTree";
 export * from "./reader/criteria/CriteriaTranslatorPort";
+export * from "./reader/criteria/criteriaDnf";
 export * from "./reader/criteria/FilterCriteria";
 export * from "./reader/criteria/PaginationCriteria";
 export * from "./reader/criteria/ReadCriteria";

@@ -19,7 +19,8 @@ host (a plain Node script, Express, NestJS) can assemble it.
 ## Status
 
 Early development (`0.0.x`). Public API and package boundaries are **not stable yet**.
-The package is marked `private` — it is consumed **locally** (see Install), not published.
+The package is marked `private` — it is installed from its GitHub releases or from a
+sibling folder (see Install), not from the npm registry.
 
 ---
 
@@ -60,7 +61,18 @@ arrives; and the DataSource is built with the service's own class.
 
 ---
 
-## Install (local)
+## Install
+
+From a release, for a project that lives anywhere else. Every `vX.Y.Z` tag publishes the built package on GitHub, so
+there is nothing to build, no credentials, and the lockfile keeps its checksum:
+
+```bash
+npm install https://github.com/Torfax/foundation/releases/download/v0.0.3/torfax-foundation-0.0.3.tgz
+```
+
+To release: bump `version` in `package.json`, then push the matching tag. To update a consumer, install the new address.
+
+### Sibling folders
 
 Foundation ships TypeScript sources; the published entry points live in `dist/`, so build
 it once, then reference it from your project.
