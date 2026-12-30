@@ -220,3 +220,8 @@ npm run clean       # remove dist/
 
 Extracted from an internal project's core folder, preserving its full commit history
 (re-rooted at the repository root).
+
+## License
+
+MIT, in [LICENSE](LICENSE): use it, change it and sell it, keeping the notice. It comes with no warranty, and whoever
+runs it answers for that use.
